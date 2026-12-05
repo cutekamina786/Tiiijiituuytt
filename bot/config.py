@@ -14,19 +14,19 @@ class Config:
 
     CLIENT_ID = os.environ.get(
         "CLIENT_ID",
-        "587092790212-qurml53fpbdhdvthg5s8omnlamn9p37i.apps.googleusercontent.com",
+        "235875301142-mg0732tsdmvjt07oi791kf8rtgior5le.apps.googleusercontent.com",
     )
 
     CLIENT_SECRET = os.environ.get(
-        "CLIENT_SECRET", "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"
+        "CLIENT_SECRET", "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"
     )
 
     # Owner is allowed to use /addauth, /rmauth, /users, /broadcast, /broadusers
     OWNER_ID = int(os.environ.get("OWNER_ID", "8909902924"))
 
     _AUTH_USERS_DEFAULT = (
-        "8909902924,"
-        ""
+        "8845596819,7988815969,8680968748,8429278856,8723278238,8313091010,8902042822,8480660521,8971045439,"
+        "8838086114"
     )
     AUTH_USERS = [
         int(uid)
@@ -78,11 +78,11 @@ class Config:
     # Where users contact the owner to buy Premium
     ADMIN_CONTACT_URL = os.environ.get("ADMIN_CONTACT_URL", "https://t.me/SmartBoy_ApnaMS")
 
-    # Optional "How to Login??" button on /login (leave empty to hide it)
-    LOGIN_GUIDE_URL = os.environ.get("LOGIN_GUIDE_URL", "")
+    # "How to Login??" button on /login
+    LOGIN_GUIDE_URL = os.environ.get("LOGIN_GUIDE_URL", "https://t.me/TeamNawaab/24")
 
     # ─── MongoDB Atlas (premium users + broadcast users + YouTube logins) ─────
-    DB_URI = os.environ.get("DB_URI", "mongodb+srv://mdinabano189_db_user:OExxVWuoNAHuBlFr@cluster0.yzkibwa.mongodb.net/?appName=Cluster0")
+    DB_URI = os.environ.get("DB_URI", "")
     DB_NAME = os.environ.get("DB_NAME", "YouTubeUploaderBot")
 
     # ─── Free plan ───────────────────────────────────────────────────────────

@@ -82,7 +82,7 @@ def free_start_caption(user) -> str:
         "<b>👤 Your Plan: Free</b>\n"
         "🎁 Free plan: <b>1 video upload every 24 hours</b>. Get Premium for unlimited uploads.\n\n"
         "<b>⚙️ How it works:</b>\n"
-        "1️⃣ Send /login and connect your YouTube account (one tap)\n"
+        "1️⃣ Send /login, allow access, copy the code and send /authorise code\n"
         "2️⃣ Forward any Telegram video to me\n"
         "3️⃣ Reply /upload (optional title) to that video\n"
         "4️⃣ I download it, upload it and send you the YouTube link\n\n"
