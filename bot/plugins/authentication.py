@@ -60,3 +60,32 @@ async def _logout(c: UtubeBot, m: Message) -> None:
 @UtubeBot.on_message(Filters.private & Filters.incoming & Filters.command("authorise"))
 async def _authorise_old(c: UtubeBot, m: Message) -> None:
     await m.reply_text(tr.AUTHORISE_OLD_MSG, True)
+
+
+# Owner only: shows the exact redirect URI that must be added in Google Cloud Console
+# (fixes "Error 400: redirect_uri_mismatch").
+@UtubeBot.on_message(
+    Filters.private
+    & Filters.incoming
+    & Filters.command("oauthinfo")
+    & Filters.user(Config.OWNER_ID)
+)
+async def _oauthinfo(c: UtubeBot, m: Message) -> None:
+    if not oauth_web.is_configured():
+        await m.reply_text(
+            "❌ BASE_URL is not set.\n\nSet the env variable BASE_URL to your public HTTPS address "
+            "(example: https://my-bot.onrender.com) and redeploy.",
+            True,
+        )
+        return
+    await m.reply_text(
+        "🔧 **Google OAuth setup**\n\n"
+        f"**Client ID:**\n`{Config.CLIENT_ID}`\n\n"
+        f"**Redirect URI the bot sends to Google:**\n`{oauth_web.redirect_uri()}`\n\n"
+        "Google Cloud Console → APIs & Services → Credentials → your **Web application** OAuth client → "
+        "**Authorized redirect URIs** → add the URI above exactly as shown (https, same case, no trailing slash) → Save. "
+        "Wait 1-5 minutes, then try /login again.\n\n"
+        "If this client is a Desktop app type, it has no Authorized redirect URIs box - create a new "
+        "**Web application** client and put its ID / secret in CLIENT_ID / CLIENT_SECRET.",
+        True,
+    )
