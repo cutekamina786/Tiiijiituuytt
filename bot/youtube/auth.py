@@ -9,7 +9,11 @@ from oauth2client.client import (
     OAuth2Credentials,
 )
 from oauth2client.file import Storage
-from oauth2client.client import GOOGLE_TOKEN_URI, GOOGLE_REVOKE_URI
+
+# Defined here on purpose: some installed oauth2client versions do not export these
+# names from oauth2client.client (ImportError at startup).
+GOOGLE_TOKEN_URI = "https://oauth2.googleapis.com/token"
+GOOGLE_REVOKE_URI = "https://oauth2.googleapis.com/revoke"
 
 
 class AuthCodeInvalidError(Exception):
@@ -63,7 +67,7 @@ class GoogleAuth:
 
     def LoadRefreshToken(self, refresh_token: str) -> None:
         """Build credentials from a saved refresh token (the access token is fetched on authorize())."""
-        self.credentials = OAuth2Credentials(
+        args = (
             None,
             self.flow.client_id,
             self.flow.client_secret,
@@ -71,9 +75,14 @@ class GoogleAuth:
             None,
             GOOGLE_TOKEN_URI,
             None,
-            revoke_uri=GOOGLE_REVOKE_URI,
-            scopes=self.OAUTH_SCOPE,
         )
+        try:
+            self.credentials = OAuth2Credentials(
+                *args, revoke_uri=GOOGLE_REVOKE_URI, scopes=self.OAUTH_SCOPE
+            )
+        except TypeError:
+            # very old oauth2client without the `scopes` argument
+            self.credentials = OAuth2Credentials(*args, revoke_uri=GOOGLE_REVOKE_URI)
 
     def LoadCredentialsFile(self, cred_file: str) -> None:
         if not os.path.isfile(cred_file):
