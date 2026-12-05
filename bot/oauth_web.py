@@ -39,12 +39,22 @@ def set_bot(client, loop, username=None) -> None:
     _bot.update(client=client, loop=loop, username=username)
 
 
+def base_url() -> str:
+    """BASE_URL cleaned up: https:// added if missing, no trailing slash, no pasted callback path."""
+    b = (Config.BASE_URL or "").strip().rstrip("/")
+    if b.endswith(Config.OAUTH_CALLBACK_PATH):
+        b = b[: -len(Config.OAUTH_CALLBACK_PATH)].rstrip("/")
+    if b and "://" not in b:
+        b = ("http://" if b.startswith(("localhost", "127.0.0.1")) else "https://") + b
+    return b
+
+
 def redirect_uri() -> str:
-    return Config.BASE_URL + Config.OAUTH_CALLBACK_PATH
+    return base_url() + Config.OAUTH_CALLBACK_PATH
 
 
 def is_configured() -> bool:
-    b = Config.BASE_URL
+    b = base_url()
     return bool(b) and (
         b.startswith("https://")
         or b.startswith("http://localhost")
@@ -205,3 +215,8 @@ def oauth_callback():
 
 def register_routes(flask_app) -> None:
     flask_app.add_url_rule(Config.OAUTH_CALLBACK_PATH, "oauth_callback", oauth_callback)
+    if is_configured():
+        # must be added EXACTLY like this in Google Cloud Console -> Authorized redirect URIs
+        log.info("[OAuth] redirect URI = %s", redirect_uri())
+    else:
+        log.warning("[OAuth] BASE_URL is not set - /login will not work")
