@@ -172,18 +172,32 @@ async def _get_member(client, chat_id: int, user_id: int):
         return await client.get_chat_member(chat_id, user_id)
 
 
+async def _create_invite(client, chat_id: int, user_id: int):
+    """
+    Personal single-use invite link, valid for INVITE_TTL_SEC.
+
+    Different Pyrogram builds want `expire_date` in different forms: some a datetime, some a
+    plain unix timestamp (a datetime there raises "'datetime.datetime' object has no attribute
+    'to_bytes'"). A unix timestamp is tried first; if the library wants a datetime we retry.
+    """
+    kwargs = dict(name=f"u{user_id}"[:32], member_limit=1)
+    try:
+        return await client.create_chat_invite_link(
+            chat_id, expire_date=int(time.time()) + INVITE_TTL_SEC, **kwargs
+        )
+    except (AttributeError, TypeError):
+        return await client.create_chat_invite_link(
+            chat_id, expire_date=datetime.now() + timedelta(seconds=INVITE_TTL_SEC), **kwargs
+        )
+
+
 async def get_join_link(client, ch: dict, user_id: int, fresh: bool = False) -> str:
     key = (ch["chat_id"], user_id)
     cached = _LINK_CACHE.get(key)
     if not fresh and cached and cached[1] > time.time() + 60:
         return cached[0]
     try:
-        link = await client.create_chat_invite_link(
-            ch["chat_id"],
-            name=f"u{user_id}"[:32],
-            expire_date=datetime.now() + timedelta(seconds=INVITE_TTL_SEC),
-            member_limit=1,
-        )
+        link = await _create_invite(client, ch["chat_id"], user_id)
         if len(_LINK_CACHE) > 5000:
             now = time.time()
             for k in [k for k, v in _LINK_CACHE.items() if v[1] < now]:
