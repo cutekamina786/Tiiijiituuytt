@@ -9,6 +9,7 @@ from oauth2client.client import AccessTokenRefreshError
 from ..youtube import GoogleAuth, YouTube
 from ..config import Config
 from ..database import db
+from ..auth_store import get_upload_mode
 from ..translations import Messages as tr
 
 
@@ -80,10 +81,8 @@ class Uploader:
             description = (
                 Config.VIDEO_DESCRIPTION
             )[:5000]
-            if not Config.UPLOAD_MODE:
-                privacyStatus = "private"
-            else:
-                privacyStatus = Config.UPLOAD_MODE
+            # the mode the user chose with /uploadmode (default: unlisted)
+            privacyStatus = get_upload_mode(self.user_id)
 
             properties = dict(
                 title=title,
@@ -106,6 +105,7 @@ class Uploader:
             self.message = (
                 f"Title: {title}\n Link: https://youtu.be/{video_id}"
                 f"\n\nCategory ID: {categoryName} | Category Code: {categoryId} |"
+                f"\nPrivacy: {privacyStatus.capitalize()}"
             )
         except AccessTokenRefreshError as e:
             log.error(e, exc_info=True)
