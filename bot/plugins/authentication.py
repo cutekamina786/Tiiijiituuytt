@@ -32,8 +32,8 @@ async def _login(c: UtubeBot, m: Message):
         text=tr.LOGIN_MSG,
         reply_markup=InlineKeyboardMarkup(
             [
-                [InlineKeyboardButton(text="Authentication URL", url=url)],
-                [InlineKeyboardButton(text="How to Login??", url=Config.LOGIN_GUIDE_URL)],
+                [InlineKeyboardButton(text="🔗Connect YouTube Account", url=url)],
+                [InlineKeyboardButton(text="How to Login?? Watch⌚", url=Config.LOGIN_GUIDE_URL)],
             ]
         ),
     )
