@@ -15,21 +15,27 @@ from ..translations import Messages as tr
 from ..helpers.downloader import Downloader
 from ..helpers.uploader import Uploader
 from ..config import Config
-from ..auth_store import auth_filter
+from ..database import db
+from ..plan_utils import plan_info, free_limit_text
 from ..utubebot import UtubeBot
 
 
 log = logging.getLogger(__name__)
 
 
+# /upload works for everyone: Premium = unlimited, Free = 1 video every 24 hours
 @UtubeBot.on_message(
     Filters.private
     & Filters.incoming
     & Filters.command("upload")
-    & auth_filter
 )
 async def _upload(c: UtubeBot, m: Message):
-    if not os.path.exists(Config.CRED_FILE):
+    uid = m.from_user.id
+
+    has_login = bool(await db.get_youtube(uid)) or (
+        uid == Config.OWNER_ID and os.path.exists(Config.CRED_FILE)
+    )
+    if not has_login:
         await m.reply_text(tr.NOT_AUTHENTICATED_MSG, True)
         return
 
@@ -47,39 +53,83 @@ async def _upload(c: UtubeBot, m: Message):
         await m.reply_text(tr.NOT_A_VALID_MEDIA_MSG, True)
         return
 
+    # Free plan: reserve the one upload per 24 hours (atomic, so two /upload sent at the
+    # same moment can not both pass). It is given back if the download/upload fails.
+    is_free = plan_info(uid)[0] == "free"
+    if is_free:
+        allowed, next_at = await db.claim_free_slot(uid, Config.FREE_UPLOAD_WINDOW_HOURS)
+        if not allowed:
+            await m.reply_text(
+                free_limit_text(next_at),
+                reply_markup=InlineKeyboardMarkup(
+                    [
+                        [InlineKeyboardButton("💎 View Premium Plans", callback_data="premium_plans_btn")],
+                        [InlineKeyboardButton("📞 Contact Admin", url=Config.ADMIN_CONTACT_URL)],
+                    ]
+                ),
+                quote=True,
+            )
+            return
+
     if c.counter >= 15:
         await m.reply_text(tr.DAILY_QOUTA_REACHED, True)
 
-    snt = await m.reply_text(tr.PROCESSING, True)
-    c.counter += 1
-    download_id = get_download_id(c.download_controller)
-    c.download_controller[download_id] = True
-
-    download = Downloader(m)
-    status, file = await download.start(progress, snt, c, download_id)
-    log.debug(status, file)
-    c.download_controller.pop(download_id)
-
-    if not status:
-        c.counter -= 1
-        c.counter = max(0, c.counter)
-        await snt.edit_text(text=file, parse_mode="markdown")
-        return
-
+    success = False
+    downloaded = None
     try:
-        await snt.edit_text("Yummy😋i Downloaded, Now starting to upload to Your youtube Channel...")
-    except Exception as e:
-        log.warning(e, exc_info=True)
-        pass
+        snt = await m.reply_text(tr.PROCESSING, True)
+        c.counter += 1
+        download_id = get_download_id(c.download_controller)
+        c.download_controller[download_id] = True
 
-    title = " ".join(m.command[1:])
-    upload = Uploader(file, title)
-    status, link = await upload.start(progress, snt)
-    log.debug(status, link)
-    if not status:
-        c.counter -= 1
-        c.counter = max(0, c.counter)
-    await snt.edit_text(text=link, parse_mode="markdown")
+        download = Downloader(m)
+        status, file = await download.start(progress, snt, c, download_id)
+        log.debug("download: %s %s", status, file)
+        c.download_controller.pop(download_id, None)
+
+        if not status:
+            c.counter -= 1
+            c.counter = max(0, c.counter)
+            await snt.edit_text(text=file, parse_mode="markdown")
+            return
+        downloaded = file
+
+        try:
+            await snt.edit_text("Yummy😋i Downloaded, Now starting to upload to Your youtube Channel...")
+        except Exception as e:
+            log.warning(e, exc_info=True)
+            pass
+
+        title = " ".join(m.command[1:])
+        upload = Uploader(file, title, uid)
+        status, link = await upload.start(progress, snt)
+        log.debug("upload: %s %s", status, link)
+        if not status:
+            c.counter -= 1
+            c.counter = max(0, c.counter)
+        else:
+            success = True
+            try:
+                await db.inc_uploads(uid)
+            except Exception as e:
+                log.warning(e)
+            if is_free:
+                link += (
+                    f"\n\nFree plan: next upload available after "
+                    f"{Config.FREE_UPLOAD_WINDOW_HOURS} hours. Get /premium for unlimited uploads."
+                )
+        await snt.edit_text(text=link, parse_mode="markdown")
+    finally:
+        if is_free and not success:
+            try:
+                await db.release_free_slot(uid)
+            except Exception as e:
+                log.error(f"Could not release free slot of {uid}: {e}")
+        if downloaded and os.path.isfile(downloaded):
+            try:
+                os.remove(downloaded)
+            except Exception:
+                pass
 
 
 def get_download_id(storage: dict) -> str:

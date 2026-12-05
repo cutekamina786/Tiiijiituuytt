@@ -5,7 +5,7 @@ from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, Message
 
 from ..translations import Messages as tr
 from ..config import Config
-from ..auth_store import auth_filter, add_broadcast_user
+from ..auth_store import auth_filter
 from ..utubebot import UtubeBot
 
 
@@ -16,8 +16,6 @@ from ..utubebot import UtubeBot
     & auth_filter
 )
 async def _start(c: UtubeBot, m: Message):
-    add_broadcast_user(m.from_user.id)
-
     await m.reply_chat_action("typing")
     await m.reply_photo(
         photo=random.choice(tr.IMAGE_LIST),

@@ -4,7 +4,6 @@ from pyrogram import filters as Filters
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, Message, CallbackQuery
 
 from ..config import Config
-from ..auth_store import add_broadcast_user
 from ..plan_utils import myplan_text, premium_text, plan_info
 from ..utubebot import UtubeBot
 
@@ -37,9 +36,8 @@ def premium_buttons():
     Filters.private & Filters.incoming & Filters.command("myplan"), group=-1
 )
 async def _myplan(c: UtubeBot, m: Message):
-    add_broadcast_user(m.from_user.id)
     await m.reply_text(
-        myplan_text(m.from_user),
+        await myplan_text(m.from_user),
         reply_markup=plan_buttons(m.from_user.id),
         disable_web_page_preview=True,
     )
@@ -50,7 +48,6 @@ async def _myplan(c: UtubeBot, m: Message):
     Filters.private & Filters.incoming & Filters.command("premium"), group=-1
 )
 async def _premium(c: UtubeBot, m: Message):
-    add_broadcast_user(m.from_user.id)
     await m.reply_text(
         premium_text(),
         reply_markup=premium_buttons(),
@@ -83,4 +80,4 @@ async def _premium_cb(c: UtubeBot, q: CallbackQuery):
 )
 async def _myplan_back_cb(c: UtubeBot, q: CallbackQuery):
     await q.answer()
-    await _edit_or_reply(q, myplan_text(q.from_user), plan_buttons(q.from_user.id))
+    await _edit_or_reply(q, await myplan_text(q.from_user), plan_buttons(q.from_user.id))
