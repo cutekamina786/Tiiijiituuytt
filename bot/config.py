@@ -14,11 +14,11 @@ class Config:
 
     CLIENT_ID = os.environ.get(
         "CLIENT_ID",
-        "235875301142-mg0732tsdmvjt07oi791kf8rtgior5le.apps.googleusercontent.com",
+        "587092790212-qurml53fpbdhdvthg5s8omnlamn9p37i.apps.googleusercontent.com",
     )
 
     CLIENT_SECRET = os.environ.get(
-        "CLIENT_SECRET", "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"
+        "CLIENT_SECRET", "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"
     )
 
     # Owner is allowed to use /addauth, /rmauth, /users, /broadcast, /broadusers
