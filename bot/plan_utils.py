@@ -86,6 +86,7 @@ def free_start_caption(user) -> str:
         "2️⃣ Forward any Telegram video to me\n"
         "3️⃣ Reply /upload (optional title) to that video\n"
         "4️⃣ I download it, upload it and send you the YouTube link\n\n"
+        "🎬 Use /uploadmode to choose Unlisted / Public / Private (default: Unlisted)\n\n"
         f"{PREMIUM_PRICING}\n\n"
         "Send /myplan to see your plan, /premium for all the details."
     )
