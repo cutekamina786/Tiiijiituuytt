@@ -1,47 +1,127 @@
-import asyncio
+import json
 import logging
 
+import requests
 from pyrogram import filters as Filters
 from pyrogram.types import InlineKeyboardMarkup, InlineKeyboardButton, Message
 
+from ..youtube import GoogleAuth
 from ..config import Config
 from ..database import db
-from .. import oauth_web
 from ..translations import Messages as tr
 from ..utubebot import UtubeBot
 
 
 log = logging.getLogger(__name__)
 
+# Old login system: open the URL -> allow access -> copy the code -> /authorise code
+# (works for Free and Premium users; the token is saved per user in MongoDB)
 
-def login_markup(user_id: int) -> InlineKeyboardMarkup:
-    rows = [[InlineKeyboardButton(text="🔗 Connect YouTube Account", url=oauth_web.make_login_url(user_id))]]
-    if Config.LOGIN_GUIDE_URL:
-        rows.append([InlineKeyboardButton(text="How to Login??", url=Config.LOGIN_GUIDE_URL)])
-    return InlineKeyboardMarkup(rows)
+auth = GoogleAuth(Config.CLIENT_ID, Config.CLIENT_SECRET)
+url = auth.GetAuthUrl()
 
 
-# /login works for everyone (Free and Premium)
-@UtubeBot.on_message(Filters.private & Filters.incoming & Filters.command("login"))
-async def _login(c: UtubeBot, m: Message) -> None:
-    if not oauth_web.is_configured():
-        await m.reply_text(tr.LOGIN_UNAVAILABLE_MSG, True)
-        return
-
-    try:
-        linked = bool(await db.get_youtube(m.from_user.id))
-    except Exception as e:
-        log.error(e, exc_info=True)
-        linked = False
-
+@UtubeBot.on_message(
+    Filters.private
+    & Filters.incoming
+    & Filters.command("login")
+)
+async def _login(c: UtubeBot, m: Message):
     await m.reply_chat_action("typing")
     await m.reply_text(
-        text=tr.LOGIN_ALREADY_MSG if linked else tr.LOGIN_MSG,
-        reply_markup=login_markup(m.from_user.id),
+        text=tr.LOGIN_MSG,
+        reply_markup=InlineKeyboardMarkup(
+            [
+                [InlineKeyboardButton(text="Authentication URL", url=url)],
+                [InlineKeyboardButton(text="How to Login??", url=Config.LOGIN_GUIDE_URL)],
+            ]
+        ),
     )
 
 
-@UtubeBot.on_message(Filters.private & Filters.incoming & Filters.command("logout"))
+@UtubeBot.on_message(
+    Filters.private
+    & Filters.incoming
+    & Filters.command("authorise")
+)
+async def _auth(c: UtubeBot, m: Message) -> None:
+    if len(m.command) == 1:
+        await m.reply_text(tr.NO_AUTH_CODE_MSG, True)
+        return
+
+    code = m.command[1]
+
+    try:
+        auth = GoogleAuth(Config.CLIENT_ID, Config.CLIENT_SECRET)
+
+        auth.Auth(code)
+
+        refresh_token = auth.credentials.refresh_token
+        if not refresh_token:
+            raise ValueError(
+                "Google did not return a refresh token. Remove this app from "
+                "https://myaccount.google.com/permissions and /login again."
+            )
+        await db.set_youtube(m.from_user.id, refresh_token)
+
+        # the owner also keeps the old credentials file (as before)
+        if m.from_user.id == Config.OWNER_ID:
+            auth.SaveCredentialsFile(Config.CRED_FILE)
+
+        msg = await m.reply_text(tr.AUTH_SUCCESS_MSG, True)
+
+        cred_data = auth.credentials.to_json()
+
+        log.debug(f"Authentication success for {m.from_user.id}")
+
+        msg2 = await msg.reply_text(cred_data, parse_mode=None)
+        await msg2.reply_text(
+            "This is your authorisation data! Save this for later use. Reply /save_auth_data to the authorisation "
+            "data to re authorise later.",
+            True,
+        )
+
+    except Exception as e:
+        log.error(e, exc_info=True)
+        await m.reply_text(tr.AUTH_FAILED_MSG.format(e), True)
+
+
+@UtubeBot.on_message(
+    Filters.private
+    & Filters.incoming
+    & Filters.command("save_auth_data")
+    & Filters.reply
+)
+async def _save_auth_data(c: UtubeBot, m: Message) -> None:
+    auth_data = m.reply_to_message.text
+    try:
+        data = json.loads(auth_data)
+        refresh_token = data.get("refresh_token")
+        if not refresh_token:
+            raise ValueError("No refresh_token found in the given auth data.")
+
+        # check that it really works before saving it
+        auth = GoogleAuth(Config.CLIENT_ID, Config.CLIENT_SECRET)
+        auth.LoadRefreshToken(refresh_token)
+        auth.authorize()
+
+        await db.set_youtube(m.from_user.id, refresh_token)
+        if m.from_user.id == Config.OWNER_ID:
+            with open(Config.CRED_FILE, "w") as f:
+                f.write(auth_data)
+
+        await m.reply_text(tr.AUTH_DATA_SAVE_SUCCESS, True)
+        log.debug(f"Authentication success, auth data saved for {m.from_user.id}")
+    except Exception as e:
+        log.error(e, exc_info=True)
+        await m.reply_text(tr.AUTH_FAILED_MSG.format(e), True)
+
+
+@UtubeBot.on_message(
+    Filters.private
+    & Filters.incoming
+    & Filters.command("logout")
+)
 async def _logout(c: UtubeBot, m: Message) -> None:
     try:
         token = await db.get_youtube(m.from_user.id)
@@ -49,43 +129,11 @@ async def _logout(c: UtubeBot, m: Message) -> None:
             await m.reply_text(tr.NOT_CONNECTED_MSG, True)
             return
         await db.clear_youtube(m.from_user.id)
-        asyncio.get_running_loop().run_in_executor(None, oauth_web.revoke_token, token)
+        try:  # best effort: tell Google the token is not needed anymore
+            requests.post("https://oauth2.googleapis.com/revoke", params={"token": token}, timeout=10)
+        except Exception:
+            pass
         await m.reply_text(tr.LOGOUT_DONE_MSG, True)
     except Exception as e:
         log.error(e, exc_info=True)
         await m.reply_text(tr.AUTH_FAILED_MSG.format(e), True)
-
-
-# The old "copy the code and send /authorise code" step is gone - tell people the new way.
-@UtubeBot.on_message(Filters.private & Filters.incoming & Filters.command("authorise"))
-async def _authorise_old(c: UtubeBot, m: Message) -> None:
-    await m.reply_text(tr.AUTHORISE_OLD_MSG, True)
-
-
-# Owner only: shows the exact redirect URI that must be added in Google Cloud Console
-# (fixes "Error 400: redirect_uri_mismatch").
-@UtubeBot.on_message(
-    Filters.private
-    & Filters.incoming
-    & Filters.command("oauthinfo")
-    & Filters.user(Config.OWNER_ID)
-)
-async def _oauthinfo(c: UtubeBot, m: Message) -> None:
-    if not oauth_web.is_configured():
-        await m.reply_text(
-            "❌ BASE_URL is not set.\n\nSet the env variable BASE_URL to your public HTTPS address "
-            "(example: https://my-bot.onrender.com) and redeploy.",
-            True,
-        )
-        return
-    await m.reply_text(
-        "🔧 **Google OAuth setup**\n\n"
-        f"**Client ID:**\n`{Config.CLIENT_ID}`\n\n"
-        f"**Redirect URI the bot sends to Google:**\n`{oauth_web.redirect_uri()}`\n\n"
-        "Google Cloud Console → APIs & Services → Credentials → your **Web application** OAuth client → "
-        "**Authorized redirect URIs** → add the URI above exactly as shown (https, same case, no trailing slash) → Save. "
-        "Wait 1-5 minutes, then try /login again.\n\n"
-        "If this client is a Desktop app type, it has no Authorized redirect URIs box - create a new "
-        "**Web application** client and put its ID / secret in CLIENT_ID / CLIENT_SECRET.",
-        True,
-    )
