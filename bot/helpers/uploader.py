@@ -4,17 +4,22 @@ import asyncio
 import logging
 from typing import Optional, Tuple
 
+from oauth2client.client import AccessTokenRefreshError
+
 from ..youtube import GoogleAuth, YouTube
 from ..config import Config
+from ..database import db
+from ..translations import Messages as tr
 
 
 log = logging.getLogger(__name__)
 
 
 class Uploader:
-    def __init__(self, file: str, title: Optional[str] = None):
+    def __init__(self, file: str, title: Optional[str] = None, user_id: Optional[int] = None):
         self.file = file
         self.title = title
+        self.user_id = user_id
         self.video_category = {
             1: "Film & Animation",
             2: "Autos & Vehicles",
@@ -47,13 +52,18 @@ class Uploader:
 
             auth = GoogleAuth(Config.CLIENT_ID, Config.CLIENT_SECRET)
 
-            if not os.path.isfile(Config.CRED_FILE):
-                log.debug(f"{Config.CRED_FILE} does not exist")
+            # every user uploads to THEIR OWN YouTube account (saved by /login in MongoDB).
+            # The owner can still fall back to the old auth_token.txt file.
+            refresh_token = await db.get_youtube(self.user_id) if self.user_id else None
+            if refresh_token:
+                auth.LoadRefreshToken(refresh_token)
+            elif self.user_id == Config.OWNER_ID and os.path.isfile(Config.CRED_FILE):
+                auth.LoadCredentialsFile(Config.CRED_FILE)
+            else:
                 self.status = False
-                self.message = "Upload failed because you did not authenticate me."
+                self.message = tr.NOT_AUTHENTICATED_MSG
                 return
 
-            auth.LoadCredentialsFile(Config.CRED_FILE)
             google = await loop.run_in_executor(None, auth.authorize)
             if Config.VIDEO_CATEGORY and Config.VIDEO_CATEGORY in self.video_category:
                 categoryId = Config.VIDEO_CATEGORY
@@ -97,6 +107,19 @@ class Uploader:
                 f"Title: {title}\n Link: https://youtu.be/{video_id}"
                 f"\n\nCategory ID: {categoryName} | Category Code: {categoryId} |"
             )
+        except AccessTokenRefreshError as e:
+            log.error(e, exc_info=True)
+            self.status = False
+            if "invalid_grant" in str(e):
+                # access was revoked / expired -> forget the dead token
+                if self.user_id:
+                    try:
+                        await db.clear_youtube(self.user_id)
+                    except Exception:
+                        pass
+                self.message = tr.YT_ACCESS_EXPIRED_MSG
+            else:
+                self.message = f"Error occuered during upload.\nError details: {e}"
         except Exception as e:
             log.error(e, exc_info=True)
             self.status = False
