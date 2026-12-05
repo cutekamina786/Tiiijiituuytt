@@ -26,3 +26,6 @@ TgCrypto
 uritemplate
 urllib3
 Flask
+
+motor
+cryptography
