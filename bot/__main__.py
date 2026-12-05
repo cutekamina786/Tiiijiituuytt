@@ -8,6 +8,7 @@ from pyrogram.errors import BadMsgNotification
 
 from .utubebot import UtubeBot
 from .config import Config
+from . import oauth_web
 
 
 # ─── Flask keep-alive server for Render ───────────────────────────────────────
@@ -18,6 +19,10 @@ flask_app = Flask(__name__)
 @flask_app.route("/")
 def index():
     return "Bot is running!"
+
+
+# Google OAuth callback used by /login  (BASE_URL + /oauth/callback)
+oauth_web.register_routes(flask_app)
 
 
 def run_flask():

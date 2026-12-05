@@ -24,7 +24,7 @@ class Messages:
         "Hi there.\n\nFirst things first. You should be aware that youtube processes each and every video uploaded, "
         "and its AI is amazing that it flags the video for copyrights if it finds copywrited content as soon as its "
         "uploaded, and you will not be able to publish the video.\n\nRead through all the pages to know how I work.",
-        "**Lets learn how I work.**\n\n**Step 1:** __You authorise me to upload to your youtube channel. More about "
+        "**Lets learn how I work.**\n\n**Step 1:** __You connect your YouTube account with /login (one tap, no code to copy). More about "
         "this in comming pages.__\n\n**Step 2:** __You forward any Telegram video to me.__\n\n**Step 3:** __You reply __"
         "__/upload __to the forwarded video file. You can also specify some title in the upload command, but its "
         "optional though. Title will follow the __`/upload`. __If no title is given, filename will be used as title.__"
@@ -40,16 +40,26 @@ class Messages:
         "minutes. If you haven't verified your account every video uploaded which are longer than 15 minutes will be "
         "removed.\n[Verify your Youtube account here.](http://www.youtube.com/verify)\n\n__Remember to verify your "
         "project, else your uploads will be kept private.__",
-        "**Now lets authorise.**\n\nYou need to give me the access to upload videos to your Youtube account. For that "
-        "open the given link and allow access and copy the code. Come back here and type `/authorise` `copied-code` and "
-        "send it.\n\n**Fear not!**\nI'm not a hacker or someone who wants to creep into people's privacy. I respect "
-        "one's privacy. I'm here just to help anyone who wants help. If I was a hacker I won't be sitting here "
-        "writing Telegram Bots.",
+        "**Now lets connect your account.**\n\nTap the **Connect YouTube** button below (or send /login), choose your "
+        "Google account and allow the upload permission. That's it - I save the access securely and tell you when "
+        "you are connected. You never have to copy or paste any code.\n\n**Fear not!**\nI'm not a hacker or someone "
+        "who wants to creep into people's privacy. I can only upload videos to your channel, nothing else.",
     ]
 
     LOGIN_MSG = (
-          "**__You Want To Login. Great.__**"
-          "\n\n**__You need to give me the access to upload videos to your Youtube account.\n\nFor that open the given button below and allow access and copy the code. Come back here and send your code in this formate:\n /authorise your_code (eg: 4/4waa...)__**"
+        "**__Connect your YouTube account__**"
+        "\n\n**__Tap the button below, choose your Google account and allow the YouTube upload permission. "
+        "You will be connected automatically - no code to copy or paste.__**"
+    )
+
+    LOGIN_ALREADY_MSG = (
+        "**__Your YouTube account is already connected ✅__**"
+        "\n\n**__Want to switch to a different account? Tap the button below and approve with the new account.__**"
+    )
+
+    LOGIN_UNAVAILABLE_MSG = (
+        "Login is not available right now (the login server address is not configured). "
+        "Please contact the admin."
     )
 
     NOT_A_REPLY_MSG = "Please reply to some video file."
@@ -62,11 +72,29 @@ class Messages:
 
     PROCESSING = "Processing.....🤭"
 
-    NOT_AUTHENTICATED_MSG = "You have not authenticated me to upload video to any account. see /help to authenticate"
+    NOT_AUTHENTICATED_MSG = "You have not connected your YouTube account yet. Send /login to connect it."
 
     NO_AUTH_CODE_MSG = "There is no code. Please provide some code"
 
-    AUTH_SUCCESS_MSG = "Congrats, you have successfully authenticated me to upload to Youtube.\nHappy uploading!"
+    AUTH_SUCCESS_MSG = (
+        "✅ **YouTube Account Connected!**\n\nYou can now upload videos directly.\n"
+        "Forward any video to me and reply /upload to it. Happy uploading!"
+    )
+
+    AUTH_CANCELLED_MSG = "Google authorization was cancelled. Send /login whenever you want to connect again."
+
+    YT_ACCESS_EXPIRED_MSG = (
+        "Your YouTube connection has expired or was revoked. Please send /login to connect again."
+    )
+
+    LOGOUT_DONE_MSG = "✅ Your YouTube account has been disconnected. Send /login to connect again."
+
+    NOT_CONNECTED_MSG = "No YouTube account is connected. Send /login to connect one."
+
+    AUTHORISE_OLD_MSG = (
+        "Copying codes is not needed anymore. Just send /login, tap **Connect YouTube** and approve "
+        "with your Google account."
+    )
 
     AUTH_FAILED_MSG = "Authentication failed\nDetails:{}"
 

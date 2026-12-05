@@ -78,5 +78,30 @@ class Config:
     # Where users contact the owner to buy Premium
     ADMIN_CONTACT_URL = os.environ.get("ADMIN_CONTACT_URL", "https://t.me/SmartBoy_ApnaMS")
 
-    # "How to Login??" button on /login
-    LOGIN_GUIDE_URL = os.environ.get("LOGIN_GUIDE_URL", "https://t.me/TeamNawaab/24")
+    # Optional "How to Login??" button on /login (leave empty to hide it)
+    LOGIN_GUIDE_URL = os.environ.get("LOGIN_GUIDE_URL", "")
+
+    # ─── MongoDB Atlas (premium users + broadcast users + YouTube logins) ─────
+    DB_URI = os.environ.get("DB_URI", "")
+    DB_NAME = os.environ.get("DB_NAME", "YouTubeUploaderBot")
+
+    # ─── Free plan ───────────────────────────────────────────────────────────
+    # Free users can upload 1 video every FREE_UPLOAD_WINDOW_HOURS hours.
+    FREE_UPLOAD_WINDOW_HOURS = int(os.environ.get("FREE_UPLOAD_WINDOW_HOURS", "24"))
+
+    # ─── Server side Google OAuth (/login) ───────────────────────────────────
+    # Public HTTPS address of this deployment, e.g. https://my-bot.onrender.com
+    # (Render's RENDER_EXTERNAL_URL is picked up automatically.)
+    # Google redirects the user to  BASE_URL + OAUTH_CALLBACK_PATH  after approval,
+    # so that exact URL must be added in Google Cloud Console as an
+    # "Authorized redirect URI" of the OAuth client (type: Web application).
+    BASE_URL = (
+        os.environ.get("BASE_URL") or os.environ.get("RENDER_EXTERNAL_URL") or ""
+    ).strip().rstrip("/")
+    OAUTH_CALLBACK_PATH = "/oauth/callback"
+    # Secret used to sign the "state" of the login link (default: derived from tokens)
+    OAUTH_STATE_SECRET = os.environ.get("OAUTH_STATE_SECRET", "")
+    # How long a /login button stays valid (seconds)
+    OAUTH_STATE_TTL = int(os.environ.get("OAUTH_STATE_TTL", "1800"))
+    # Optional: any long random text. When set, YouTube refresh tokens are encrypted in MongoDB.
+    TOKEN_ENCRYPTION_KEY = os.environ.get("TOKEN_ENCRYPTION_KEY", "")

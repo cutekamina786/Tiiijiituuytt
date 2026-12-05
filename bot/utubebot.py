@@ -18,7 +18,22 @@ class UtubeBot(Client):
         self.download_controller = {}
 
     async def start(self):
+        # MongoDB first: premium users + broadcast users are loaded from Atlas
+        import asyncio
+        from . import auth_store, oauth_web
+
+        await auth_store.init()
+
         await super().start()
+
+        # let the OAuth web callback (Flask thread) reach the bot
+        try:
+            me = await self.get_me()
+            oauth_web.set_bot(self, asyncio.get_running_loop(), getattr(me, "username", None))
+        except Exception as e:
+            import logging
+
+            logging.getLogger(__name__).error(f"[OAuth] could not register bot: {e}")
         # Force Subscribe: start the "user left a channel" sweep (never blocks startup)
         try:
             from .plugins import forcesub

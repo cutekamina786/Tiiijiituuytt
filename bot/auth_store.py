@@ -1,142 +1,117 @@
 """
-Central store for:
-  - Authorised users (who can use the bot's upload features)
-  - Broadcast users (everyone who has ever pressed /start, auth or not)
+Premium + broadcast user store, backed by MongoDB Atlas (see database.py).
 
-Both are JSON-file backed so they survive bot restarts / redeploys, and both
-start out pre-loaded with Config.AUTH_USERS (hardcoded / env based list) so
-existing behaviour keeps working exactly as before.
+  - Premium users are saved in MongoDB, so they survive restarts / redeploys.
+  - Every user who ever talked to the bot is saved in MongoDB (used by /broadcast).
+  - Config.AUTH_USERS (env / hardcoded list) are always premium (permanent), as before.
+
+Pyrogram filters are synchronous, so the premium list is cached in memory. The cache is
+loaded from MongoDB at startup (init) and updated together with every database write.
 """
 
-import json
+import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 
 from pyrogram import filters as Filters
 
 from .config import Config
+from .database import db, utcnow
 
 log = logging.getLogger(__name__)
 
-AUTH_FILE = "auth_users.json"
-BROADCAST_FILE = "broadcast_users.json"
-AUTH_META_FILE = "auth_meta.json"   # per user: when the access started / when it ends
+_STATIC = set(Config.AUTH_USERS)      # permanent premium from config / env
+_premium: dict = {}                   # {user_id: {"start": dt, "expiry": dt | None}}
+_broadcast: set = set()
+_seen: set = set()                    # registered during this run (saves DB writes)
 
 
-def _load_set(path: str) -> set:
-    try:
-        with open(path, "r") as f:
-            return set(json.load(f))
-    except Exception:
-        return set()
-
-
-def _save_set(path: str, data: set) -> None:
-    try:
-        with open(path, "w") as f:
-            json.dump(list(data), f)
-    except Exception as e:
-        log.error(f"Failed saving {path}: {e}")
-
-
-# In-memory sets, pre-seeded with Config.AUTH_USERS so nothing changes for
-# users already hardcoded/env-configured. /addauth and /rmauth mutate these
-# sets directly (and persist to disk), so the change is instant, no restart
-# needed, and survives redeploys via the JSON files.
-auth_users: set = _load_set(AUTH_FILE) | set(Config.AUTH_USERS)
-broadcast_users: set = _load_set(BROADCAST_FILE)
-
-
-def _load_meta() -> dict:
-    try:
-        with open(AUTH_META_FILE, "r") as f:
-            data = json.load(f)
-            return data if isinstance(data, dict) else {}
-    except Exception:
-        return {}
-
-
-def _save_meta() -> None:
-    try:
-        with open(AUTH_META_FILE, "w") as f:
-            json.dump(auth_meta, f)
-    except Exception as e:
-        log.error(f"Failed saving {AUTH_META_FILE}: {e}")
-
-
-# {"<user_id>": {"start": iso-utc, "expiry": iso-utc | None}}
-# A user in auth_users without an entry here has permanent access (old behaviour).
-auth_meta: dict = _load_meta()
-
-
-def _parse(value):
-    if not value:
+def _aware(dt):
+    if dt is None:
         return None
-    try:
-        dt = datetime.fromisoformat(value)
-        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
-    except Exception:
-        return None
+    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
+async def init(retries: int = 5, delay: int = 5) -> None:
+    """Connect to MongoDB and load premium + broadcast users. Called once at bot start."""
+    for attempt in range(1, retries + 1):
+        try:
+            await db.init()
+            rows = await db.load_premium()
+            ids = await db.broadcast_ids()
+            break
+        except Exception as e:
+            log.error("MongoDB startup attempt %s/%s failed: %s", attempt, retries, e)
+            if attempt == retries:
+                raise
+            await asyncio.sleep(delay)
+
+    _premium.clear()
+    for d in rows:
+        _premium[int(d["id"])] = {
+            "start": _aware(d.get("premium_start")),
+            "expiry": _aware(d.get("premium_expiry")),
+        }
+    _broadcast.clear()
+    _broadcast.update(int(i) for i in ids)
+    _seen.update(_broadcast)
+    log.info("Loaded %s premium user(s) and %s broadcast user(s) from MongoDB", len(_premium), len(_broadcast))
+
+
+# ── premium ──────────────────────────────────────────────────────────────
 def is_auth(user_id: int) -> bool:
-    if user_id not in auth_users:
+    """True = premium (config list, or an active premium saved in MongoDB)."""
+    if user_id in _STATIC:
+        return True
+    meta = _premium.get(user_id)
+    if not meta:
         return False
-    meta = auth_meta.get(str(user_id))
-    expiry = _parse(meta.get("expiry")) if meta else None
-    if expiry is not None and datetime.now(timezone.utc) >= expiry:
-        # the time-limited access has ended -> remove it automatically
-        auth_users.discard(user_id)
-        auth_meta.pop(str(user_id), None)
-        _save_set(AUTH_FILE, auth_users)
-        _save_meta()
-        return False
-    return True
+    expiry = meta.get("expiry")
+    return expiry is None or datetime.now(timezone.utc) < expiry
 
 
-def add_auth(user_id: int, days: int = 0) -> None:
-    """days > 0 = access for that many days, days == 0 = permanent."""
-    now = datetime.now(timezone.utc)
-    auth_users.add(user_id)
-    auth_meta[str(user_id)] = {
-        "start": now.isoformat(),
-        "expiry": (now + timedelta(days=days)).isoformat() if days and days > 0 else None,
-    }
-    _save_set(AUTH_FILE, auth_users)
-    _save_meta()
+async def add_auth(user_id: int, days: int = 0) -> None:
+    """days > 0 = premium for that many days, days == 0 = permanent."""
+    now = utcnow()
+    expiry = now + timedelta(days=days) if days and days > 0 else None
+    await db.set_premium(user_id, now, expiry)        # database first, then the cache
+    _premium[user_id] = {"start": now, "expiry": expiry}
 
 
-def remove_auth(user_id: int) -> None:
-    auth_users.discard(user_id)
-    auth_meta.pop(str(user_id), None)
-    _save_set(AUTH_FILE, auth_users)
-    _save_meta()
+async def remove_auth(user_id: int) -> None:
+    await db.clear_premium(user_id)
+    _premium.pop(user_id, None)
 
 
 def get_auth_info(user_id: int):
     """(start, expiry) as aware UTC datetimes; either can be None."""
-    meta = auth_meta.get(str(user_id)) or {}
-    return _parse(meta.get("start")), _parse(meta.get("expiry"))
+    meta = _premium.get(user_id) or {}
+    return meta.get("start"), meta.get("expiry")
 
 
 def get_auth_users() -> set:
-    return auth_users
+    return {u for u in set(_premium) | _STATIC if is_auth(u)}
 
 
-def add_broadcast_user(user_id: int) -> None:
-    broadcast_users.add(user_id)
-    _save_set(BROADCAST_FILE, broadcast_users)
+# ── broadcast / user store ───────────────────────────────────────────────
+async def register_user(user) -> None:
+    """Save the user (first contact) so /broadcast can reach them after restarts."""
+    if user is None or user.id in _seen:
+        return
+    name = getattr(user, "first_name", None) or ""
+    username = getattr(user, "username", None)
+    await db.register_user(user.id, name, username)
+    _seen.add(user.id)
+    _broadcast.add(user.id)
 
 
 def get_broadcast_users() -> set:
-    return broadcast_users
+    return _broadcast
 
 
-# Dynamic replacement for `Filters.user(Config.AUTH_USERS)`. The built-in
-# Filters.user() bakes a fixed snapshot of the id list at decoration time, so
-# it would never see /addauth or /rmauth updates. This filter instead checks
-# the live auth_users set on every message.
+# Dynamic replacement for `Filters.user(Config.AUTH_USERS)`: checks the live premium
+# list on every message, so /add_premium and /remove_premium work instantly.
 auth_filter = Filters.create(lambda _, __, m: is_auth(m.from_user.id) if m.from_user else False)
 
-# Same idea, but for the "NOT authorised" case used by non-auth-user.py.
+# Same idea, but for the Free plan users.
 non_auth_filter = Filters.create(lambda _, __, m: not is_auth(m.from_user.id) if m.from_user else False)
