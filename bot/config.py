@@ -25,8 +25,8 @@ class Config:
     OWNER_ID = int(os.environ.get("OWNER_ID", "8909902924"))
 
     _AUTH_USERS_DEFAULT = (
-        "8845596819,7988815969,8680968748,8429278856,8723278238,8313091010,8902042822,8480660521,8971045439,"
-        "8838086114"
+        "8909902924,"
+        ""
     )
     AUTH_USERS = [
         int(uid)
@@ -82,7 +82,7 @@ class Config:
     LOGIN_GUIDE_URL = os.environ.get("LOGIN_GUIDE_URL", "https://t.me/TeamNawaab/24")
 
     # ─── MongoDB Atlas (premium users + broadcast users + YouTube logins) ─────
-    DB_URI = os.environ.get("DB_URI", "")
+    DB_URI = os.environ.get("DB_URI", "mongodb+srv://mdinabano189_db_user:OExxVWuoNAHuBlFr@cluster0.yzkibwa.mongodb.net/?appName=Cluster0")
     DB_NAME = os.environ.get("DB_NAME", "YouTubeUploaderBot")
 
     # ─── Free plan ───────────────────────────────────────────────────────────
