@@ -9,6 +9,7 @@ from oauth2client.client import (
     OAuth2Credentials,
 )
 from oauth2client.file import Storage
+from oauth2client.client import GOOGLE_TOKEN_URI, GOOGLE_REVOKE_URI
 
 
 class AuthCodeInvalidError(Exception):
@@ -59,6 +60,20 @@ class GoogleAuth:
                 raise InvalidCredentials("No credentials!")
         except Exception:
             raise
+
+    def LoadRefreshToken(self, refresh_token: str) -> None:
+        """Build credentials from a saved refresh token (the access token is fetched on authorize())."""
+        self.credentials = OAuth2Credentials(
+            None,
+            self.flow.client_id,
+            self.flow.client_secret,
+            refresh_token,
+            None,
+            GOOGLE_TOKEN_URI,
+            None,
+            revoke_uri=GOOGLE_REVOKE_URI,
+            scopes=self.OAUTH_SCOPE,
+        )
 
     def LoadCredentialsFile(self, cred_file: str) -> None:
         if not os.path.isfile(cred_file):
