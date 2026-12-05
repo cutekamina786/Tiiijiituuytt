@@ -24,6 +24,9 @@ _STATIC = set(Config.AUTH_USERS)      # permanent premium from config / env
 _premium: dict = {}                   # {user_id: {"start": dt, "expiry": dt | None}}
 _broadcast: set = set()
 _seen: set = set()                    # registered during this run (saves DB writes)
+_modes: dict = {}                     # {user_id: "unlisted" | "public" | "private"}
+
+UPLOAD_MODES = ("unlisted", "public", "private")
 
 
 def _aware(dt):
@@ -39,6 +42,7 @@ async def init(retries: int = 5, delay: int = 5) -> None:
             await db.init()
             rows = await db.load_premium()
             ids = await db.broadcast_ids()
+            modes = await db.load_upload_modes()
             break
         except Exception as e:
             log.error("MongoDB startup attempt %s/%s failed: %s", attempt, retries, e)
@@ -55,6 +59,8 @@ async def init(retries: int = 5, delay: int = 5) -> None:
     _broadcast.clear()
     _broadcast.update(int(i) for i in ids)
     _seen.update(_broadcast)
+    _modes.clear()
+    _modes.update({u: m for u, m in modes.items() if m in UPLOAD_MODES})
     log.info("Loaded %s premium user(s) and %s broadcast user(s) from MongoDB", len(_premium), len(_broadcast))
 
 
@@ -91,6 +97,24 @@ def get_auth_info(user_id: int):
 
 def get_auth_users() -> set:
     return {u for u in set(_premium) | _STATIC if is_auth(u)}
+
+
+# ── upload mode (saved in MongoDB per user, cached globally in memory) ────
+def default_upload_mode() -> str:
+    m = (Config.UPLOAD_MODE or "").lower()
+    return m if m in UPLOAD_MODES else "unlisted"
+
+
+def get_upload_mode(user_id) -> str:
+    """The user's saved mode, or the default (unlisted)."""
+    return _modes.get(user_id) or default_upload_mode()
+
+
+async def set_upload_mode(user_id: int, mode: str) -> None:
+    if mode not in UPLOAD_MODES:
+        raise ValueError(f"invalid upload mode: {mode}")
+    await db.set_upload_mode(user_id, mode)           # database first, then the cache
+    _modes[user_id] = mode
 
 
 # ── broadcast / user store ───────────────────────────────────────────────

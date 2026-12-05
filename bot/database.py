@@ -193,6 +193,19 @@ class Database:
             {"id": user_id}, {"$unset": {"yt_refresh_token": "", "yt_linked_at": ""}}
         )
 
+    # ── upload mode (unlisted / public / private) ────────────────────────
+    async def set_upload_mode(self, user_id: int, mode: str) -> None:
+        now = utcnow()
+        await self.col.update_one(
+            {"id": user_id},
+            {"$set": {"upload_mode": mode}, "$setOnInsert": {"joined_at": now}},
+            upsert=True,
+        )
+
+    async def load_upload_modes(self) -> dict:
+        cur = self.col.find({"upload_mode": {"$exists": True}}, {"id": 1, "upload_mode": 1})
+        return {int(d["id"]): d["upload_mode"] async for d in cur}
+
     async def inc_uploads(self, user_id: int) -> None:
         await self.col.update_one({"id": user_id}, {"$inc": {"total_uploads": 1}})
 
